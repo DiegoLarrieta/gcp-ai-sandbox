@@ -10,7 +10,8 @@ Módulos reutilizables que consumen las etapas. Se agregan a partir del Sprint 2
 | `hybrid-connectivity` | 2 | HA VPN con BGP |
 | `observability` | 2 | Sinks de logs y tableros |
 | `data-lake`, `dlp-pipeline` | 3 | Zonas raw y curated, anonimización |
-| `gke-gpu`, `tpu`, `workbench` | 3 | Cómputo acelerado y entornos de trabajo |
+| `gke-gpu`, `tpu` | 3 | Cómputo acelerado |
+| `workbench` | 3 | Instancia sin IP pública, discos con CMEK y apagado a los 60 min (implementado) |
 | `vertex-models`, `vertex-training`, `vertex-endpoints` | 4 | Gemini, Model Garden, entrenamiento y servicio |
 | `vector-search`, `agents`, `mlops` | 4 | RAG, agentes, pipelines y registro |
 | `ai-guardrails` | 4 | Model Armor y registro de peticiones |

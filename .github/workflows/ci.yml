@@ -34,7 +34,7 @@ jobs:
 
       - name: terraform validate
         run: |
-          for dir in stages/*/ labs/*/ modules/cost-guard/; do
+          for dir in stages/*/ labs/*/ modules/cost-guard/ modules/workbench/; do
             if ls "$dir"*.tf >/dev/null 2>&1; then
               echo "::group::$dir"
               terraform -chdir="$dir" init -backend=false -input=false
@@ -75,6 +75,7 @@ jobs:
           - { stage: 3-networks, path: stages/3-networks }
           - { stage: 5-sandboxes, path: stages/5-sandboxes }
           - { stage: cost-guard, path: modules/cost-guard }
+          - { stage: workbench, path: modules/workbench }
           - { stage: lab-proyecto, path: labs/proyecto }
     steps:
       - uses: actions/checkout@v4
