@@ -12,7 +12,8 @@ Módulos reutilizables que consumen las etapas. Se agregan a partir del Sprint 2
 | `data-lake`, `dlp-pipeline` | 3 | Zonas raw y curated, anonimización |
 | `gke-gpu`, `tpu` | 3 | Cómputo acelerado |
 | `workbench` | 3 | Instancia sin IP pública, discos con CMEK y apagado a los 60 min (implementado) |
-| `vertex-models`, `vertex-training`, `vertex-endpoints` | 4 | Gemini, Model Garden, entrenamiento y servicio |
+| `vertex-models` | 4 | Lista de modelos permitidos de Model Garden con org policy (implementado) |
+| `vertex-training`, `vertex-endpoints` | 4 | Entrenamiento y servicio |
 | `vector-search`, `agents`, `mlops` | 4 | RAG, agentes, pipelines y registro |
 | `ai-guardrails` | 4 | Model Armor y registro de peticiones |
 | `cost-guard` | 5 | Presupuesto -> Pub/Sub -> función que apaga GPU, Workbench y endpoints al 100 % (implementado) |
