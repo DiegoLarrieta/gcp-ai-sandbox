@@ -29,3 +29,9 @@ variable "teams_dir" {
   type        = string
   default     = "teams"
 }
+
+variable "kms_key_storage" {
+  description = "Llave CMEK de Cloud Storage (output de 2-security) para el código de cost-guard. Con null se usa el cifrado de Google."
+  type        = string
+  default     = null
+}

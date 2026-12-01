@@ -14,6 +14,6 @@ Módulos reutilizables que consumen las etapas. Se agregan a partir del Sprint 2
 | `vertex-models`, `vertex-training`, `vertex-endpoints` | 4 | Gemini, Model Garden, entrenamiento y servicio |
 | `vector-search`, `agents`, `mlops` | 4 | RAG, agentes, pipelines y registro |
 | `ai-guardrails` | 4 | Model Armor y registro de peticiones |
-| `cost-guard` | 5 | Presupuestos con apagado automático |
+| `cost-guard` | 5 | Presupuesto -> Pub/Sub -> función que apaga GPU, Workbench y endpoints al 100 % (implementado) |
 
 Convención: versionado semántico con tags `modules/<nombre>/vX.Y.Z`.
