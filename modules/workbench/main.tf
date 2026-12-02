@@ -75,7 +75,11 @@ resource "google_workbench_instance" "this" {
       # Apagado por inactividad, en segundos.
       idle-timeout-seconds = tostring(var.idle_minutes * 60)
       # Bloquea la descarga de archivos desde la interfaz de JupyterLab.
-      disable-downloads = "true"
+      notebook-disable-downloads = "true"
+      # Sin sudo dentro de la instancia: nadie cambia la imagen ni sus controles.
+      notebook-disable-root = "true"
+      # Actualizaciones automáticas de la imagen, sábados a las 19:00 UTC.
+      notebook-upgrade-schedule = "00 19 * * SAT"
     }
   }
 }

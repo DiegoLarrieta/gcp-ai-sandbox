@@ -161,3 +161,17 @@ run "rechaza_gpu_con_cantidad_cero" {
 
   expect_failures = [var.accelerator]
 }
+
+run "sin_root_y_con_actualizaciones" {
+  command = plan
+
+  assert {
+    condition     = google_workbench_instance.this.gce_setup[0].metadata["notebook-disable-root"] == "true" && google_workbench_instance.this.gce_setup[0].metadata["notebook-disable-downloads"] == "true"
+    error_message = "La instancia no debe dar root ni permitir descargas."
+  }
+
+  assert {
+    condition     = google_workbench_instance.this.gce_setup[0].metadata["notebook-upgrade-schedule"] != ""
+    error_message = "La instancia debe actualizarse sola."
+  }
+}

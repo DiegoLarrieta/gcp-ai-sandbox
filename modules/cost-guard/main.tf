@@ -20,6 +20,7 @@ locals {
 }
 
 resource "google_pubsub_topic" "budget" {
+  # checkov:skip=CKV_GCP_83:El tema solo lleva montos de presupuesto, sin datos de los equipos; cifrarlo con CMEK exigiría dar la llave al agente de Pub/Sub de cada sandbox.
   project = var.project_id
   name    = "budget-alerts"
   labels  = var.labels
