@@ -3,8 +3,8 @@
 #
 #   ✅ Entrena un modelo con BigQuery ML sobre la zona curated (predice si un
 #      cliente vuelve a comprar) y lo usa para predecir.
-#   ✅ Inferencia con un modelo administrado (Gemini) y uno abierto (DeepSeek),
-#      ambos de la lista permitida, servidos por Vertex AI sin GPU propia.
+#   ✅ Inferencia con un modelo administrado (Gemini) y dos abiertos (DeepSeek
+#      y gpt-oss), todos de la lista permitida, servidos por Vertex AI sin GPU propia.
 #   ❌ Intenta entrenar con la zona raw y BigQuery lo rechaza.
 #
 # Todo corre como sa-analitica. Requiere haber corrido la prueba 3.
@@ -13,6 +13,7 @@ source "$(dirname "$0")/comun.sh"
 
 GEMINI="gemini-3-flash-preview"
 DEEPSEEK="deepseek-ai/deepseek-v4.1-flash-maas"
+GPT_OSS="openai/gpt-oss-120b-maas"
 BQ="https://bigquery.googleapis.com/bigquery/v2/projects/${PROJECT}"
 VERTEX="https://aiplatform.googleapis.com/v1/projects/${PROJECT}/locations/global"
 TMP=$(mktemp -d)
@@ -84,14 +85,24 @@ RESP=$(curl -s -H "Authorization: Bearer $TOKEN_SA" -H "Content-Type: applicatio
 TEXTO=$(echo "$RESP" | jq -r '[.candidates[0].content.parts[]?.text // empty] | join("")')
 if [ -n "$TEXTO" ]; then echo "$TEXTO" | sed 's/^/         /'; ok "Gemini respondió"; else bad "Gemini no respondió: $(echo "$RESP" | jq -r '.error.message' | cut -c1-160)"; fi
 
-paso "6. Inferencia con DeepSeek (modelo abierto)"
-RESP=$(curl -s -H "Authorization: Bearer $TOKEN_SA" -H "Content-Type: application/json" \
-  "$VERTEX/endpoints/openapi/chat/completions" \
-  -d "$(jq -n --arg m "$DEEPSEEK" --arg t "$PROMPT" '{model: $m, max_tokens: 800, messages: [{role: "user", content: $t}]}')")
-TEXTO=$(echo "$RESP" | jq -r 'if type == "array" then "" else (.choices[0].message.content // "") end')
-if [ -n "$TEXTO" ]; then echo "$TEXTO" | sed 's/^/         /'; ok "DeepSeek respondió"; else bad "DeepSeek no respondió: $(echo "$RESP" | jq -r 'if type == "array" then .[0].error.message else .error.message end' | cut -c1-160)"; fi
+# Modelos abiertos: Vertex AI los sirve con la API compatible con OpenAI.
+abierto() {
+  local nombre=$1 modelo=$2 resp texto
+  resp=$(curl -s -H "Authorization: Bearer $TOKEN_SA" -H "Content-Type: application/json" \
+    "$VERTEX/endpoints/openapi/chat/completions" \
+    -d "$(jq -n --arg m "$modelo" --arg t "$PROMPT" '{model: $m, max_tokens: 1500, messages: [{role: "user", content: $t}]}')")
+  texto=$(echo "$resp" | jq -r 'if type == "array" then "" else (.choices[0].message.content // "") end')
+  if [ -n "$texto" ]; then echo "$texto" | sed 's/^/         /'; ok "$nombre respondió"
+  else bad "$nombre no respondió: $(echo "$resp" | jq -r 'if type == "array" then .[0].error.message else .error.message end' | cut -c1-160)"; fi
+}
 
-paso "7. Intentar entrenar con la zona raw (debe rechazarse)"
+paso "6. Inferencia con DeepSeek (modelo abierto, MIT)"
+abierto DeepSeek "$DEEPSEEK"
+
+paso "7. Inferencia con gpt-oss (modelo abierto de OpenAI, Apache 2.0)"
+abierto gpt-oss "$GPT_OSS"
+
+paso "8. Intentar entrenar con la zona raw (debe rechazarse)"
 CODE=$(bq_query "$TOKEN_SA" "SELECT COUNT(*) FROM \`${PROJECT}.raw.INFORMATION_SCHEMA.TABLES\`")
 if [ "$CODE" = "403" ]; then
   ok "raw: acceso denegado (HTTP 403)"

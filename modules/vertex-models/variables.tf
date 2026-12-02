@@ -11,7 +11,7 @@ variable "parent" {
 variable "allowed_models" {
   description = "Familias de modelos permitidas (allowed_models de la plataforma). Cada una debe existir en model_catalog."
   type        = list(string)
-  default     = ["gemini", "gemma", "llama", "deepseek"]
+  default     = ["gemini", "gemma", "llama", "deepseek", "gpt-oss"]
 
   validation {
     condition     = length(var.allowed_models) > 0
@@ -51,6 +51,10 @@ variable "model_catalog" {
     # Modelo abierto (licencia MIT) servido por Vertex AI como servicio, sin GPU propia.
     deepseek = [
       "publishers/deepseek-ai/models/deepseek-v4.1-flash-maas",
+    ]
+    # Modelo abierto de OpenAI (licencia Apache 2.0), también como servicio.
+    gpt-oss = [
+      "publishers/openai/models/gpt-oss-120b-maas",
     ]
   }
 }
