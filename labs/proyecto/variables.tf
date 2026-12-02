@@ -49,3 +49,14 @@ variable "allowed_egress_fqdns" {
     "repo.anaconda.com",
   ]
 }
+
+variable "lab_operators" {
+  description = "Personas que operan el laboratorio, por ejemplo [\"user:diego@rubro.ai\"]. Administran la zona raw y pueden actuar como sa-analitica en las pruebas."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for m in var.lab_operators : can(regex("^(user|group):[^@]+@[^@]+$", m))])
+    error_message = "Cada operador debe tener el formato user:correo o group:correo."
+  }
+}

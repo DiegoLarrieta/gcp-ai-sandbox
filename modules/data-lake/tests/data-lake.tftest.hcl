@@ -106,12 +106,12 @@ run "sandboxes_leen_solo_sus_prefijos_de_curated" {
   }
 
   assert {
-    condition     = strcontains(google_storage_bucket_iam_member.curated_sandbox["analitica/group:gcp-ai-analitica@empresa.com/ventas"].condition[0].expression, "/objects/ventas/")
+    condition     = strcontains(google_storage_bucket_iam_member.curated_sandbox["analitica/0/ventas"].condition[0].expression, "/objects/ventas/")
     error_message = "El permiso debe limitarse al prefijo del equipo."
   }
 
   assert {
-    condition     = !strcontains(google_storage_bucket_iam_member.curated_sandbox["vision/group:gcp-ai-vision@empresa.com/imagenes"].condition[0].expression, "/objects/ventas/")
+    condition     = !strcontains(google_storage_bucket_iam_member.curated_sandbox["vision/0/imagenes"].condition[0].expression, "/objects/ventas/")
     error_message = "vision no debe poder leer el prefijo de analitica."
   }
 }

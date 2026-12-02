@@ -11,7 +11,7 @@ variable "parent" {
 variable "allowed_models" {
   description = "Familias de modelos permitidas (allowed_models de la plataforma). Cada una debe existir en model_catalog."
   type        = list(string)
-  default     = ["gemini", "gemma", "llama"]
+  default     = ["gemini", "gemma", "llama", "deepseek", "gpt-oss"]
 
   validation {
     condition     = length(var.allowed_models) > 0
@@ -36,6 +36,7 @@ variable "model_catalog" {
       "publishers/google/models/gemini-2.5-pro",
       "publishers/google/models/gemini-2.5-flash",
       "publishers/google/models/gemini-2.5-flash-lite",
+      "publishers/google/models/gemini-3-flash-preview",
       # Los embeddings alimentan Vector Search en el caso de RAG.
       "publishers/google/models/text-embedding-005",
     ]
@@ -46,6 +47,14 @@ variable "model_catalog" {
     llama = [
       "publishers/meta/models/llama3-1",
       "publishers/meta/models/llama3-3",
+    ]
+    # Modelo abierto (licencia MIT) servido por Vertex AI como servicio, sin GPU propia.
+    deepseek = [
+      "publishers/deepseek-ai/models/deepseek-v4.1-flash-maas",
+    ]
+    # Modelo abierto de OpenAI (licencia Apache 2.0), también como servicio.
+    gpt-oss = [
+      "publishers/openai/models/gpt-oss-120b-maas",
     ]
   }
 }
