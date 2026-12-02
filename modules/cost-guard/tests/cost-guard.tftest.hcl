@@ -24,8 +24,12 @@ run "apaga_solo_con_permisos_minimos" {
       "roles/aiplatform.user",
       "roles/container.clusterAdmin",
       "roles/eventarc.eventReceiver",
+      "roles/cloudbuild.builds.builder",
+      "roles/logging.logWriter",
+      "roles/artifactregistry.writer",
+      "roles/storage.objectViewer",
     ])
-    error_message = "La cuenta de servicio solo debe tener los roles para apagar cómputo y recibir eventos."
+    error_message = "La cuenta de servicio solo debe tener los roles para apagar cómputo, recibir eventos y compilar la función."
   }
 
   assert {
@@ -88,4 +92,13 @@ run "rechaza_umbral_fuera_de_rango" {
   }
 
   expect_failures = [var.stop_threshold]
+}
+
+run "compila_con_su_propia_cuenta" {
+  command = apply
+
+  assert {
+    condition     = google_cloudfunctions2_function.guard.build_config[0].service_account == google_service_account.guard.id
+    error_message = "La función debe compilarse con la cuenta de cost-guard, no con la cuenta por defecto de Compute."
+  }
 }

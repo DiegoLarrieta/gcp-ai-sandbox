@@ -1,8 +1,8 @@
 # Fábrica de sandboxes: un proyecto por cada archivo teams/<equipo>.yaml.
 # Las reglas de negocio (cuotas máximas, modelos, zona raw) las valida
 # Conftest en el PR; aquí solo se protege lo que rompería el despliegue.
-# El apagado automático por presupuesto vive en modules/cost-guard. En los
-# sprints 3 a 5 se agregan subred, cuotas de GPU e IAM por rol.
+# El apagado automático por presupuesto vive en modules/cost-guard. Cada
+# sandbox recibe su propia VPC privada con los rangos de docs/plan-ip.md.
 
 locals {
   teams = {
@@ -79,9 +79,12 @@ resource "google_project" "sandbox" {
   # checkov:skip=CKV2_GCP_5:La auditoría de Data Access se configura una vez a nivel organización en la etapa 1-org y la heredan todos los sandboxes.
   for_each = local.teams
 
-  name                = "aisbx-${each.key}"
-  project_id          = "${var.prefix}-aisbx-${each.key}"
-  folder_id           = trimprefix(var.folder_id, "folders/")
+  name       = "aisbx-${each.key}"
+  project_id = "${var.prefix}-aisbx-${each.key}"
+  # Con la etapa 1 el sandbox cuelga de la carpeta ai-sandbox; en el
+  # laboratorio sin carpetas (ADR-0009), directo de la organización.
+  folder_id           = var.folder_id == null ? null : trimprefix(var.folder_id, "folders/")
+  org_id              = var.folder_id == null ? var.org_id : null
   billing_account     = var.billing_account
   auto_create_network = false
   deletion_policy     = "DELETE"
@@ -89,6 +92,10 @@ resource "google_project" "sandbox" {
   labels = local.labels[each.key]
 
   lifecycle {
+    precondition {
+      condition     = (var.folder_id == null) != (var.org_id == null)
+      error_message = "Indica folder_id o org_id, solo uno de los dos."
+    }
     precondition {
       condition     = each.key == each.value.team
       error_message = "El nombre del archivo debe coincidir con el campo team."
@@ -120,7 +127,65 @@ resource "google_project_service" "sandbox" {
   disable_on_destroy = false
 }
 
+# Red privada del sandbox -----------------------------------------------------
+# Sin IP públicas ni salida a Internet: las APIs de Google se alcanzan con
+# Private Google Access. Los rangos salen de network_index (docs/plan-ip.md).
+
+resource "google_compute_network" "sandbox" {
+  for_each = local.networks
+
+  project                 = google_project.sandbox[each.key].project_id
+  name                    = "vpc-${each.key}"
+  auto_create_subnetworks = false
+  routing_mode            = "REGIONAL"
+
+  depends_on = [google_project_service.sandbox]
+}
+
+# Nada entra al sandbox desde fuera de su VPC. Es lo que Google aplica por
+# defecto, escrito explícito para que quede revisado y auditado.
+resource "google_compute_firewall" "deny_ingress" {
+  for_each = local.networks
+
+  project   = google_project.sandbox[each.key].project_id
+  name      = "fw-${each.key}-deny-ingress"
+  network   = google_compute_network.sandbox[each.key].id
+  direction = "INGRESS"
+  priority  = 65534
+
+  deny {
+    protocol = "all"
+  }
+  source_ranges = ["0.0.0.0/0"]
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
+resource "google_compute_subnetwork" "sandbox" {
+  # checkov:skip=CKV_GCP_26:Los flow logs se activan en la red compartida de la etapa 3; el sandbox no tiene salida a Internet.
+  for_each = local.networks
+
+  project                  = google_project.sandbox[each.key].project_id
+  name                     = "snet-${each.key}"
+  region                   = var.region
+  network                  = google_compute_network.sandbox[each.key].id
+  ip_cidr_range            = each.value.subnet
+  private_ip_google_access = true
+
+  secondary_ip_range {
+    range_name    = "pods"
+    ip_cidr_range = each.value.pods
+  }
+  secondary_ip_range {
+    range_name    = "services"
+    ip_cidr_range = each.value.services
+  }
+}
+
 resource "google_billing_budget" "sandbox" {
+  provider = google.billing
   for_each = local.teams
 
   billing_account = var.billing_account
@@ -132,8 +197,10 @@ resource "google_billing_budget" "sandbox" {
 
   amount {
     specified_amount {
-      currency_code = "USD"
-      units         = tostring(each.value.monthly_budget_usd)
+      # El YAML pide el tope en USD; si la cuenta factura en otra moneda se
+      # convierte con budget_exchange_rate.
+      currency_code = var.budget_currency
+      units         = tostring(ceil(each.value.monthly_budget_usd * var.budget_exchange_rate))
     }
   }
 
@@ -146,8 +213,14 @@ resource "google_billing_budget" "sandbox" {
 
   # Cada notificación llega al cost-guard del sandbox, que apaga GPU,
   # Workbench y endpoints cuando el gasto alcanza el 100 %.
-  all_updates_rule {
-    pubsub_topic = module.cost_guard[each.key].topic_id
+  # Sin la conexión (laboratorio con dominio restringido, ADR-0009) el
+  # presupuesto avisa por correo a los administradores de facturación y el
+  # aviso al cost-guard se publica a mano en la prueba 5.
+  dynamic "all_updates_rule" {
+    for_each = var.connect_budget_to_cost_guard ? [1] : []
+    content {
+      pubsub_topic = module.cost_guard[each.key].topic_id
+    }
   }
 }
 

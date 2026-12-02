@@ -8,6 +8,10 @@ mock_provider "google" {
   }
 }
 
+mock_provider "google" {
+  alias = "billing"
+}
+
 variables {
   prefix          = "acme"
   billing_account = "000000-AAAAAA-BBBBBB"
@@ -149,5 +153,77 @@ run "cost_guard_con_cuenta_de_servicio_propia" {
   assert {
     condition     = module.cost_guard["analitica"].service_account_email != ""
     error_message = "El cost-guard debe tener su propia cuenta de servicio."
+  }
+}
+
+# Laboratorio sin carpetas (ADR-0009) ----------------------------------------
+
+run "sin_carpeta_cuelga_de_la_organizacion" {
+  command = plan
+
+  variables {
+    folder_id = null
+    org_id    = "195971108003"
+  }
+
+  assert {
+    condition     = google_project.sandbox["analitica"].org_id == "195971108003" && google_project.sandbox["analitica"].folder_id == null
+    error_message = "Sin carpeta, el sandbox debe crearse directo en la organización."
+  }
+}
+
+run "rechaza_carpeta_y_organizacion_a_la_vez" {
+  command = plan
+
+  variables {
+    org_id = "195971108003"
+  }
+
+  expect_failures = [google_project.sandbox]
+}
+
+run "red_privada_por_sandbox" {
+  command = plan
+
+  assert {
+    condition     = google_compute_subnetwork.sandbox["analitica"].ip_cidr_range == "10.10.0.0/22" && google_compute_subnetwork.sandbox["vision"].ip_cidr_range == "10.10.4.0/22"
+    error_message = "Cada sandbox debe recibir su /22 según network_index (docs/plan-ip.md)."
+  }
+
+  assert {
+    condition     = google_compute_firewall.deny_ingress["analitica"].direction == "INGRESS" && google_compute_firewall.deny_ingress["analitica"].source_ranges == toset(["0.0.0.0/0"])
+    error_message = "Cada sandbox debe bloquear toda la entrada desde fuera."
+  }
+
+  assert {
+    condition     = google_compute_subnetwork.sandbox["analitica"].private_ip_google_access
+    error_message = "La subred debe usar Private Google Access."
+  }
+}
+
+run "presupuesto_sin_conexion_en_el_laboratorio" {
+  command = plan
+
+  variables {
+    connect_budget_to_cost_guard = false
+  }
+
+  assert {
+    condition     = length(google_billing_budget.sandbox["analitica"].all_updates_rule) == 0
+    error_message = "Sin la conexión, el presupuesto no debe apuntar al tema de cost-guard."
+  }
+}
+
+run "presupuesto_en_la_moneda_de_la_cuenta" {
+  command = plan
+
+  variables {
+    budget_currency      = "MXN"
+    budget_exchange_rate = 18.5
+  }
+
+  assert {
+    condition     = google_billing_budget.sandbox["analitica"].amount[0].specified_amount[0].currency_code == "MXN"
+    error_message = "El presupuesto debe ir en la moneda de la cuenta de facturación."
   }
 }

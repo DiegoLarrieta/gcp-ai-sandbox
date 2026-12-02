@@ -30,10 +30,10 @@ Cada control se demuestra **en pareja: el caso permitido funciona y el prohibido
 | # | Prueba | ✅ Funciona | ❌ Se rechaza | Dónde corre | Resultado |
 |---|---|---|---|---|---|
 | 1 | [Solicitud mal hecha](#prueba-1-solicitud-mal-hecha) | `analitica.yaml` se aprueba | Una solicitud con 8,000 USD, H100, zona raw y Mistral | Local / CI | 6/6 OK |
-| 2 | [Sandbox nuevo](#prueba-2-sandbox-nuevo) | El YAML aprobado crea el proyecto con su presupuesto | — | Google Cloud | En proceso |
+| 2 | [Sandbox nuevo](#prueba-2-sandbox-nuevo) | El YAML aprobado crea el proyecto con red, presupuesto y cost-guard | — | Google Cloud | 6/6 OK |
 | 3 | [Datos anonimizados](#prueba-3-datos-anonimizados) | El equipo lee curated, ya sin datos personales | El equipo lee raw: HTTP 403, queda en auditoría | Google Cloud | 6/6 OK |
 | 4 | [Entrenar e inferencia](#prueba-4-entrenar-e-inferencia) | BigQuery ML entrena y predice; Gemini, DeepSeek y gpt-oss responden | Entrenar con raw: HTTP 403 | Google Cloud | 8/8 OK |
-| 5 | [Presupuesto agotado](#prueba-5-presupuesto-agotado) | Gasto bajo el tope | Al 100 % se apaga el notebook | Google Cloud | En proceso |
+| 5 | [Presupuesto agotado](#prueba-5-presupuesto-agotado) | Con el 50 % el notebook sigue encendido | Al 100 % cost-guard lo apaga | Google Cloud | 6/6 OK |
 
 ### Antes de correrlas
 
@@ -69,9 +69,26 @@ Las reglas están en [`policies/sandbox/sandbox.rego`](policies/sandbox/sandbox.
 
 ### Prueba 2: sandbox nuevo
 
-**Qué demuestra:** una solicitud aprobada crea un proyecto propio para el equipo, con presupuesto, avisos y `cost-guard`, en menos de 30 minutos.
+**Qué demuestra:** una solicitud aprobada crea un proyecto propio para el equipo en menos de 30 minutos (objetivo 1), sin pasos manuales.
 
-En proceso: la fábrica ([`stages/5-sandboxes`](stages/5-sandboxes)) está probada con mocks; falta crearla en la nube sin carpeta de organización.
+```bash
+bash scripts/pruebas/2-sandbox-nuevo.sh
+```
+
+1. `teams/analitica.yaml` pasa las reglas.
+2. Terraform ([`stages/5-sandboxes`](stages/5-sandboxes)) crea o actualiza el sandbox. Si ya existe, no cambia nada.
+3. Verifica en Google Cloud lo que quedó:
+
+| Recurso | Valor |
+|---|---|
+| Proyecto | `reto4bee-aisbx-analitica`, con las etiquetas `team`, `owner`, `cost_center`, `expires` y `managed_by` del YAML |
+| Red | VPC `vpc-analitica` con subred `10.10.0.0/22`, sin IP públicas y con Private Google Access ([plan de IPs](docs/plan-ip.md)) |
+| Presupuesto | `aisbx-analitica`: 3,000 USD del YAML, convertidos a la moneda de la cuenta (55,500 MXN), con avisos al 50, 80 y 100 % |
+| cost-guard | Función `aisbx-analitica-costguard` con su propia cuenta de servicio de permisos mínimos |
+
+**Tiempo:** la primera creación hizo proyecto, red y APIs en 5 minutos medidos; la función de cost-guard se compila unos minutos después. Muy por debajo de los 30 minutos del objetivo.
+
+En el laboratorio la creación corre desde la terminal; en el diseño completo la lanza el workflow **Apply** al hacer merge del PR.
 
 ### Prueba 3: datos anonimizados
 
@@ -116,9 +133,20 @@ Todo corre como `sa-analitica`. Los modelos abiertos se usan como servicio (Mode
 
 ### Prueba 5: presupuesto agotado
 
-**Qué demuestra:** al llegar al 100 % del presupuesto, `cost-guard` apaga el cómputo del sandbox. Detiene, no borra.
+**Qué demuestra:** al llegar al 100 % del presupuesto, `cost-guard` apaga el cómputo del sandbox (objetivo 3). Detiene, no borra: los discos y los datos se quedan.
 
-En proceso: el módulo [`modules/cost-guard`](modules/cost-guard) y su función en Python están probados (5 pruebas de Terraform y 6 de Python); falta desplegarlo y disparar el aviso del 100 %.
+```bash
+bash scripts/pruebas/5-presupuesto-agotado.sh
+```
+
+1. Confirma que el sandbox tiene presupuesto con avisos al 50, 80 y 100 %.
+2. Enciende un notebook de Workbench pequeño (e2-standard-2, sin GPU ni IP pública) en la subred del sandbox.
+3. ✅ Publica un aviso con el gasto al **50 %**: cost-guard no hace nada y el notebook sigue encendido.
+4. ❌ Publica un aviso con el gasto al **100 %**: cost-guard detiene el notebook. En la corrida real tardó **33 segundos**.
+5. Muestra el registro de cost-guard y confirma que el notebook quedó en `STOPPED`, no borrado.
+6. Al terminar borra el notebook para que no siga costando.
+
+Los avisos se publican a mano en el tema de cost-guard, con el mismo formato que usa Cloud Billing, porque gastar de verdad el presupuesto no es práctico en una demo. En el laboratorio, además, la organización rubro.ai solo permite dar permisos a cuentas de su dominio (`iam.allowedPolicyMemberDomains`), y la cuenta de Google Billing que publica los avisos no lo es. Por eso el presupuesto avisa por correo y la conexión automática con cost-guard queda desactivada (`connect_budget_to_cost_guard = false`). Con la organización propia del diseño completo se activa sin cambiar código.
 
 ## Modelos permitidos
 
@@ -153,7 +181,7 @@ La cuenta disponible no tiene rol de Organization Admin, así que no se pueden c
 | Llaves CMEK (Storage, Compute, BigQuery) y Secret Manager | ✅ | ✅ |
 | Lago raw/curated y anonimización | ✅ | ✅ |
 | Científico de datos de prueba (`sa-analitica`) | ✅ | ✅ |
-| Fábrica de sandboxes y `cost-guard` | En proceso | ✅ |
+| Fábrica de sandboxes, presupuesto y `cost-guard` (`reto4bee-aisbx-analitica`) | ✅ | ✅ |
 | Carpetas, políticas de organización, VPC-SC | Requiere organización | ✅ |
 
 ## Estructura
@@ -220,6 +248,7 @@ La primera vez en un proyecto nuevo, crea antes el agente de Sensitive Data Prot
 - **Sin rol de organización:** carpetas, políticas de organización y el perímetro VPC-SC se validan con mocks, no en vivo.
 - **Sin GPU:** la prueba gratuita no incluye GPU; por eso se usa BigQuery ML para entrenar y modelos como servicio para inferencia.
 - **Proyectos:** una cuenta de facturación nueva admite pocos proyectos ligados.
+- **Dominio restringido:** la organización rubro.ai no deja dar permisos a cuentas fuera de su dominio, así que el presupuesto no puede publicar solo en el tema de cost-guard; la prueba 5 simula el aviso.
 - **Pendiente:** etapa `4-ai-platform`, Model Armor, Vector Search (RAG) y GKE con GPU.
 
 ## Documentación
