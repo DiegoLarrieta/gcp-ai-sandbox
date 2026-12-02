@@ -127,3 +127,17 @@ run "rechaza_region_no_permitida" {
 
   expect_failures = [var.allowed_regions]
 }
+
+run "solo_modelos_permitidos_en_ai_sandbox" {
+  command = plan
+
+  assert {
+    condition     = module.vertex_models.policy_name == "folders/100000000003/policies/vertexai.allowedModels"
+    error_message = "La lista de modelos permitidos debe aplicarse a la carpeta ai-sandbox."
+  }
+
+  assert {
+    condition     = contains(module.vertex_models.allowed_values, "publishers/google/models/gemini-2.5-flash") && !contains(module.vertex_models.allowed_values, "publishers/mistralai/models/mistral-small")
+    error_message = "Gemini debe estar permitido y un modelo fuera de las familias aprobadas no."
+  }
+}

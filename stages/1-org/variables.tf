@@ -41,3 +41,9 @@ variable "owner" {
   type        = string
   default     = "gcp-ai-plataforma"
 }
+
+variable "allowed_models" {
+  description = "Familias de modelos de Model Garden permitidas en ai-sandbox. Agregar una nueva exige revisión de licencia y seguridad."
+  type        = list(string)
+  default     = ["gemini", "gemma", "llama"]
+}

@@ -126,3 +126,28 @@ run "rechaza_indice_de_red_repetido" {
 
   expect_failures = [google_project.sandbox]
 }
+
+# cost-guard: presupuesto -> Pub/Sub -> función de apagado -------------------
+
+run "presupuesto_notifica_al_cost_guard" {
+  command = plan
+
+  assert {
+    condition     = toset(keys(module.cost_guard)) == toset(["analitica", "vision"])
+    error_message = "Cada sandbox debe tener su propio cost-guard."
+  }
+
+  assert {
+    condition     = length(google_billing_budget.sandbox["analitica"].all_updates_rule) == 1
+    error_message = "El presupuesto debe publicar sus notificaciones en Pub/Sub."
+  }
+}
+
+run "cost_guard_con_cuenta_de_servicio_propia" {
+  command = plan
+
+  assert {
+    condition     = module.cost_guard["analitica"].service_account_email != ""
+    error_message = "El cost-guard debe tener su propia cuenta de servicio."
+  }
+}

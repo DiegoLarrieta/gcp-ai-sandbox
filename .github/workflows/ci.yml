@@ -34,7 +34,7 @@ jobs:
 
       - name: terraform validate
         run: |
-          for dir in stages/*/ labs/*/; do
+          for dir in stages/*/ labs/*/ modules/cost-guard/ modules/workbench/ modules/vertex-models/ modules/data-lake/ modules/dlp-pipeline/; do
             if ls "$dir"*.tf >/dev/null 2>&1; then
               echo "::group::$dir"
               terraform -chdir="$dir" init -backend=false -input=false
@@ -74,6 +74,11 @@ jobs:
           - { stage: 2-security, path: stages/2-security }
           - { stage: 3-networks, path: stages/3-networks }
           - { stage: 5-sandboxes, path: stages/5-sandboxes }
+          - { stage: cost-guard, path: modules/cost-guard }
+          - { stage: workbench, path: modules/workbench }
+          - { stage: vertex-models, path: modules/vertex-models }
+          - { stage: data-lake, path: modules/data-lake }
+          - { stage: dlp-pipeline, path: modules/dlp-pipeline }
           - { stage: lab-proyecto, path: labs/proyecto }
     steps:
       - uses: actions/checkout@v4
@@ -87,6 +92,20 @@ jobs:
 
       - name: test con mock_provider
         run: terraform -chdir=${{ matrix.path }} test
+
+  python:
+    name: Pruebas de la función cost-guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: unittest
+        working-directory: modules/cost-guard/source
+        run: python -m unittest test_main -v
 
   politicas:
     name: Políticas (Conftest)

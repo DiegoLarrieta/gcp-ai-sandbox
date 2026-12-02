@@ -9,11 +9,14 @@ Módulos reutilizables que consumen las etapas. Se agregan a partir del Sprint 2
 | `firewall`, `kms`, `vpc-sc` | 2 | Firewall jerárquico, CMEK, perímetro |
 | `hybrid-connectivity` | 2 | HA VPN con BGP |
 | `observability` | 2 | Sinks de logs y tableros |
-| `data-lake`, `dlp-pipeline` | 3 | Zonas raw y curated, anonimización |
-| `gke-gpu`, `tpu`, `workbench` | 3 | Cómputo acelerado y entornos de trabajo |
-| `vertex-models`, `vertex-training`, `vertex-endpoints` | 4 | Gemini, Model Garden, entrenamiento y servicio |
+| `data-lake` | 3 | Zonas raw (cerrada) y curated con CMEK y acceso por prefijo (implementado) |
+| `dlp-pipeline` | 3 | Anonimización raw -> curated con Sensitive Data Protection (implementado) |
+| `gke-gpu`, `tpu` | 3 | Cómputo acelerado |
+| `workbench` | 3 | Instancia sin IP pública, discos con CMEK y apagado a los 60 min (implementado) |
+| `vertex-models` | 4 | Lista de modelos permitidos de Model Garden con org policy (implementado) |
+| `vertex-training`, `vertex-endpoints` | 4 | Entrenamiento y servicio |
 | `vector-search`, `agents`, `mlops` | 4 | RAG, agentes, pipelines y registro |
 | `ai-guardrails` | 4 | Model Armor y registro de peticiones |
-| `cost-guard` | 5 | Presupuestos con apagado automático |
+| `cost-guard` | 5 | Presupuesto -> Pub/Sub -> función que apaga GPU, Workbench y endpoints al 100 % (implementado) |
 
 Convención: versionado semántico con tags `modules/<nombre>/vX.Y.Z`.

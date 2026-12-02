@@ -165,6 +165,14 @@ resource "google_org_policy_policy" "cmek_key_projects" {
   }
 }
 
+# Solo los modelos de Model Garden aprobados (ADR-0001 y reto: lista permitida).
+module "vertex_models" {
+  source = "../../modules/vertex-models"
+
+  parent         = google_folder.ai_sandbox.name
+  allowed_models = var.allowed_models
+}
+
 # Logging centralizado -----------------------------------------------------
 
 # Auditoría de lectura y escritura de datos en toda la carpeta raíz. Junto
