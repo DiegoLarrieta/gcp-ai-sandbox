@@ -1,71 +1,226 @@
 # gcp-ai-sandbox
 
-Datacenter virtual en Google Cloud diseñado como **sandbox de IA**: un entorno aislado donde los equipos experimentan con modelos generativos, entrenan y ajustan modelos propios y prototipan aplicaciones, sin riesgo para producción ni para datos sensibles. Todo se despliega con Terraform.
+Un **sandbox de IA en Google Cloud, desplegado solo con Terraform**: un entorno aislado donde un equipo experimenta con IA (entrenar modelos, usar modelos generativos administrados y abiertos, prototipar) **sin tocar producción, sin ver datos personales y sin pasarse de su presupuesto**.
 
-## Estado del proyecto
+Un equipo pide su sandbox con un archivo YAML y un pull request. Las reglas revisan la solicitud antes de desplegar nada y, al hacer merge, el pipeline le crea un proyecto propio con presupuesto, red privada, lista de modelos permitidos y acceso solo a datos anonimizados.
 
-| Sprint | Fechas | Hito | Estado |
-|---|---|---|---|
-| 1. Descubrimiento y bases | 28 sep al 9 oct | Diseño y pipeline aprobados | Completo |
-| 2. Seguridad y red | 12 al 23 oct | Perímetro y red validados | En curso |
-| 3. Datos y cómputo | 26 oct al 6 nov | Primer trabajo en GPU | Pendiente |
-| 4. Servicios de IA | 9 al 20 nov | Piloto RAG funcionando | Pendiente |
-| 5. Costos y entrega | 23 nov al 3 dic | Acta de aceptación firmada | Pendiente |
+## Qué resuelve
 
-El Sprint 1 se valida **sin cuenta de GCP**: todo el código se prueba con `terraform test` y `mock_provider` (ver [ADR-0005](docs/adr/0005-pruebas-con-mocks.md)). El primer despliegue real ocurre al iniciar el Sprint 2.
+Experimentar con IA en una empresa tiene tres riesgos, y cada uno tiene un control en este repo:
+
+| Riesgo | Qué puede pasar | Control |
+|---|---|---|
+| **Datos** | Un prototipo usa datos personales reales | Lago con zona **raw** cerrada y zona **curated** anonimizada por Sensitive Data Protection; los equipos solo leen curated |
+| **Gasto** | Una GPU o un notebook olvidado sigue cobrando | Presupuesto por sandbox con avisos al 50, 80 y 100 %; al 100 % `cost-guard` apaga notebooks, GPU y endpoints |
+| **Gobierno** | Cada equipo pide lo que quiere y usa cualquier modelo | Reglas como código (Conftest) sobre cada solicitud y una lista de modelos permitidos |
+
+### Objetivos del reto
+
+| # | Objetivo | Cómo se mide |
+|---|---|---|
+| 1 | Sandbox nuevo en menos de 30 minutos | Desde un PR con un YAML hasta el proyecto creado |
+| 2 | Plataforma completa desde cero con un pipeline | Etapas 0 a 5 sin pasos manuales fuera del bootstrap |
+| 3 | Ningún sandbox supera su presupuesto | Avisos al 50, 80 y 100 %; apagado automático al 100 % |
+| 4 | Cero datos personales sin anonimizar | Los equipos solo leen la zona curated |
+
+## Las pruebas
+
+Cada control se demuestra **en pareja: el caso permitido funciona y el prohibido se rechaza**. Cada prueba es un script en [`scripts/pruebas/`](scripts/pruebas/) que imprime `OK` o `FALLA` por paso y termina con un resumen.
+
+| # | Prueba | ✅ Funciona | ❌ Se rechaza | Dónde corre | Resultado |
+|---|---|---|---|---|---|
+| 1 | [Solicitud mal hecha](#prueba-1-solicitud-mal-hecha) | `analitica.yaml` se aprueba | Una solicitud con 8,000 USD, H100, zona raw y Mistral | Local / CI | 6/6 OK |
+| 2 | [Sandbox nuevo](#prueba-2-sandbox-nuevo) | El YAML aprobado crea el proyecto con su presupuesto | — | Google Cloud | En proceso |
+| 3 | [Datos anonimizados](#prueba-3-datos-anonimizados) | El equipo lee curated, ya sin datos personales | El equipo lee raw: HTTP 403, queda en auditoría | Google Cloud | 6/6 OK |
+| 4 | [Entrenar e inferencia](#prueba-4-entrenar-e-inferencia) | BigQuery ML entrena y predice; Gemini, DeepSeek y gpt-oss responden | Entrenar con raw: HTTP 403 | Google Cloud | 8/8 OK |
+| 5 | [Presupuesto agotado](#prueba-5-presupuesto-agotado) | Gasto bajo el tope | Al 100 % se apaga el notebook | Google Cloud | En proceso |
+
+### Antes de correrlas
+
+```bash
+# Herramientas: gcloud, terraform 1.11+, conftest, jq, python3
+gcloud auth login
+gcloud auth application-default login
+gcloud config set project reto-terraform-4bee    # el proyecto del laboratorio
+```
+
+Las pruebas 3 y 4 necesitan el laboratorio desplegado ([cómo desplegarlo](#desplegar-el-laboratorio)). La prueba 1 no necesita Google Cloud.
+
+### Prueba 1: solicitud mal hecha
+
+**Qué demuestra:** las reglas revisan cada solicitud de sandbox **antes** de desplegar nada; nadie puede pedir de más.
+
+```bash
+bash scripts/pruebas/1-solicitud-mal-hecha.sh
+```
+
+- ✅ [`teams/analitica.yaml`](stages/5-sandboxes/teams/analitica.yaml) pasa las 14 reglas.
+- ❌ [`marketing.yaml`](stages/5-sandboxes/tests/fixtures/mal-hecha/marketing.yaml) se rechaza con un motivo por cada falla:
+
+```
+FAIL - Falta el campo obligatorio 'expires'.
+FAIL - La familia de modelos 'mistral' no está en la lista permitida.
+FAIL - Solo se puede leer la zona curated; 'raw/clientes' no está permitido.
+FAIL - Un presupuesto mayor a 5000 USD requiere approved_by.
+FAIL - nvidia-h100 solo se asigna con solicitud aprobada (approved_by).
+```
+
+Las reglas están en [`policies/sandbox/sandbox.rego`](policies/sandbox/sandbox.rego) y el CI las corre en cada PR.
+
+### Prueba 2: sandbox nuevo
+
+**Qué demuestra:** una solicitud aprobada crea un proyecto propio para el equipo, con presupuesto, avisos y `cost-guard`, en menos de 30 minutos.
+
+En proceso: la fábrica ([`stages/5-sandboxes`](stages/5-sandboxes)) está probada con mocks; falta crearla en la nube sin carpeta de organización.
+
+### Prueba 3: datos anonimizados
+
+**Qué demuestra:** los equipos nunca ven un dato personal. Los datos originales quedan en raw; Sensitive Data Protection escribe en curated una copia con cada dato personal reemplazado por su tipo.
+
+```bash
+bash scripts/pruebas/3-datos-anonimizados.sh
+```
+
+1. Sube a raw un CSV con 400 clientes **ficticios** (nombre, correo, teléfono, CURP, dirección y datos de compra), generado por [`datos/generar_clientes.py`](scripts/pruebas/datos/generar_clientes.py).
+2. Lanza la anonimización y espera a que termine.
+3. Comprueba que curated no tiene correos y sí los marcadores de cada tipo:
+
+```
+raw:      Ana Pérez Rivera,ana.perez70@gmail.com,+52 81 2424 7912,PERA900101HNLHQT08,...,36,7,1120.97,47,14,1
+curated:  [PERSON_NAME],[PERSON_NAME][EMAIL_ADDRESS],[PHONE_NUMBER],[MEXICO_CURP_NUMBER],...,36,7,1120.97,47,14,1
+```
+
+4. ✅ Como `sa-analitica` (el científico de datos del equipo), lee curated: **HTTP 200**.
+5. ❌ Como `sa-analitica`, intenta leer raw: **HTTP 403**.
+6. El intento rechazado aparece en los audit logs (`storage.objects.get`, código 7).
+
+### Prueba 4: entrenar e inferencia
+
+**Qué demuestra:** el equipo hace IA de verdad con los datos anonimizados, sin GPU propia y sin ver un dato personal.
+
+```bash
+bash scripts/pruebas/4-entrenar-e-inferencia.sh
+```
+
+| Paso | Qué hace | Resultado obtenido |
+|---|---|---|
+| Entrenar | BigQuery ML entrena una regresión logística que predice si un cliente vuelve a comprar, sobre `curated.clientes` | Modelo `sbx_analitica.modelo_recompra` |
+| Evaluar | `ML.EVALUATE` sobre el 20 % reservado | Exactitud 0.77, ROC AUC 0.78 |
+| Predecir | `ML.PREDICT` para tres perfiles nuevos | Frecuente 0.88, ocasional 0.30, nuevo 0.19 |
+| Gemini 3 Flash | Modelo administrado de Google: patrones en los datos | Responde |
+| DeepSeek V4.1 Flash | Modelo **abierto** (MIT), servido por Vertex AI | Responde |
+| gpt-oss-120b | Modelo **abierto** de OpenAI (Apache 2.0), servido por Vertex AI | Responde |
+| ❌ Raw | Consultar la zona raw para entrenar | HTTP 403, acceso denegado |
+
+Todo corre como `sa-analitica`. Los modelos abiertos se usan como servicio (Model-as-a-Service), así que no hace falta GPU propia; la prueba gratuita de Google Cloud no incluye GPU.
+
+### Prueba 5: presupuesto agotado
+
+**Qué demuestra:** al llegar al 100 % del presupuesto, `cost-guard` apaga el cómputo del sandbox. Detiene, no borra.
+
+En proceso: el módulo [`modules/cost-guard`](modules/cost-guard) y su función en Python están probados (5 pruebas de Terraform y 6 de Python); falta desplegarlo y disparar el aviso del 100 %.
+
+## Modelos permitidos
+
+| Familia | Tipo | Ejemplo en uso |
+|---|---|---|
+| `gemini` | Administrado por Google | `gemini-3-flash-preview` |
+| `gemma`, `llama` | Abiertos | — |
+| `deepseek` | Abierto (MIT) | `deepseek-v4.1-flash-maas` |
+| `gpt-oss` | Abierto (Apache 2.0) | `gpt-oss-120b-maas` |
+
+Cualquier otro modelo (por ejemplo Mistral) se rechaza: en la solicitud lo frena la regla de Conftest, y con organización lo frena además la política `vertexai.allowedModels` ([`modules/vertex-models`](modules/vertex-models)). Agregar uno es un PR a esas dos listas.
+
+## Arquitectura
+
+Todo el reto cuelga de una carpeta `gcp-ai-sandbox` dentro de la organización, con tres carpetas ([ADR-0001](docs/adr/0001-jerarquia-de-recursos.md), [ADR-0006](docs/adr/0006-carpeta-raiz-aislada.md)):
+
+| Carpeta | Proyectos | Para qué |
+|---|---|---|
+| `bootstrap` | `seed` | Estado de Terraform cifrado, cuentas del pipeline, identidad federada con GitHub (sin llaves) |
+| `common` | `net-hub`, `logging`, `security` | Red compartida, NAT, DNS, HA VPN; auditoría central; llaves KMS y secretos |
+| `ai-sandbox` | `ai-platform`, `ai-data`, `aisbx-<equipo>` | Vertex AI y Workbench; lago de datos; un proyecto por equipo. Dentro del perímetro de VPC Service Controls |
+
+La red no tiene IP públicas: sale a Internet solo hacia dominios aprobados, llega a las APIs de Google por Private Service Connect y se conecta al on-premises por HA VPN con BGP ([ADR-0008](docs/adr/0008-salida-a-internet-y-vpn.md), [plan de IPs](docs/plan-ip.md)).
+
+### Qué está desplegado
+
+La cuenta disponible no tiene rol de Organization Admin, así que no se pueden crear carpetas, políticas de organización ni el perímetro VPC-SC. Por eso el despliegue real es un **laboratorio en un solo proyecto** ([`labs/proyecto`](labs/proyecto), [ADR-0009](docs/adr/0009-laboratorio-sin-organizacion.md)), y las etapas con organización se validan con `terraform test`.
+
+| Pieza | En la nube (`reto-terraform-4bee`) | Validado con mocks |
+|---|---|---|
+| Red, NAT, firewall por dominio, PSC, DNS, HA VPN | ✅ | ✅ |
+| Llaves CMEK (Storage, Compute, BigQuery) y Secret Manager | ✅ | ✅ |
+| Lago raw/curated y anonimización | ✅ | ✅ |
+| Científico de datos de prueba (`sa-analitica`) | ✅ | ✅ |
+| Fábrica de sandboxes y `cost-guard` | En proceso | ✅ |
+| Carpetas, políticas de organización, VPC-SC | Requiere organización | ✅ |
 
 ## Estructura
 
 ```
 gcp-ai-sandbox/
-├── modules/                 # Módulos reutilizables (se llenan a partir del Sprint 2)
 ├── stages/
-│   ├── 0-bootstrap/         # Proyecto semilla, estado remoto, cuentas del pipeline, WIF
-│   ├── 1-org/               # Carpetas, org policies, logging, SCC
-│   ├── 2-security/          # KMS, Secret Manager, VPC-SC
-│   ├── 3-networks/          # Hub, spokes, DNS, VPN, PSC
-│   ├── 4-ai-platform/       # Datos, Vertex AI compartido, GKE GPU, guardrails
-│   └── 5-sandboxes/         # Un proyecto por equipo a partir de teams/*.yaml
-├── policies/                # Políticas como código (Conftest / OPA)
-├── docs/                    # Casos de uso, plan de IPs, convenciones, ADR
-└── .github/workflows/       # Pipeline CI/CD
+│   ├── 0-bootstrap/     # Proyecto semilla, estado remoto, cuentas del pipeline, WIF
+│   ├── 1-org/           # Carpetas, políticas de organización, modelos permitidos, auditoría
+│   ├── 2-security/      # KMS, Secret Manager, VPC Service Controls
+│   ├── 3-networks/      # Hub, NAT, firewall, DNS, PSC, HA VPN
+│   ├── 4-ai-platform/   # (pendiente) lago, Vertex AI compartido, Workbench
+│   └── 5-sandboxes/     # Un proyecto por teams/<equipo>.yaml, con presupuesto y cost-guard
+├── modules/             # cost-guard, data-lake, dlp-pipeline, vertex-models, workbench,
+│                        # hybrid-connectivity, project
+├── labs/proyecto/       # Laboratorio en un solo proyecto (lo desplegado)
+├── policies/            # Reglas de las solicitudes (Conftest / OPA)
+├── scripts/pruebas/     # Las 5 pruebas de la demo
+├── docs/                # Casos de uso, plan de IPs, convenciones, ADR
+└── .github/workflows/   # CI (pruebas) y Apply (despliegue por etapa)
 ```
 
-## Requisitos locales
+## Cómo trabajamos
 
-| Herramienta | Versión |
-|---|---|
-| Terraform | 1.11 o superior para correr las pruebas (el código acepta 1.9+) |
-| tflint | 0.54+ |
-| checkov | 3.x |
-| conftest | 0.56+ |
-| infracost | 0.10+ |
+### Pipeline
 
-## Cómo correr las validaciones en tu máquina
+1. Todo cambio entra por una rama y un PR contra `main`.
+2. El CI corre sin credenciales de Google: formato, `terraform validate`, tflint, checkov, `terraform test` de cada etapa y módulo, pruebas de Python de `cost-guard`, reglas de Conftest e Infracost.
+3. Para mergear deben pasar formato/lint, las pruebas de `0-bootstrap` y `5-sandboxes` y las reglas.
+4. El despliegue por etapa se lanza desde GitHub Actions (workflow **Apply**), con identidad federada y sin llaves ([ADR-0004](docs/adr/0004-workload-identity-federation.md)).
+
+### Pruebas automáticas en tu máquina
 
 ```bash
-# Formato
 terraform fmt -check -recursive
-
-# Validación y pruebas de una etapa (sin credenciales)
-cd stages/0-bootstrap
-terraform init -backend=false
-terraform validate
-terraform test
-
-# Políticas sobre los sandboxes
+cd stages/5-sandboxes && terraform init -backend=false && terraform test && cd -
 conftest verify -p policies
 conftest test stages/5-sandboxes/teams -p policies/sandbox
+checkov -d . --framework terraform --compact --quiet
 ```
 
-## Cómo pedir un sandbox
+Las pruebas de Terraform usan `mock_provider`: validan la lógica sin cuenta ni costo ([ADR-0005](docs/adr/0005-pruebas-con-mocks.md)). Lo que no prueban es que Google acepte la configuración; para eso están las pruebas en la nube.
 
-1. Copia `stages/5-sandboxes/teams/analitica.yaml` con el nombre de tu equipo.
-2. Llena presupuesto, fecha de expiración, cuotas de GPU y datos que necesitas.
-3. Abre un PR. El pipeline valida las políticas y publica la estimación de costo.
-4. Tu líder de equipo aprueba y, al hacer merge, se crea el proyecto.
+### Desplegar el laboratorio
 
-Las reglas que se validan están en [policies/sandbox/sandbox.rego](policies/sandbox/sandbox.rego).
+```bash
+cd labs/proyecto
+terraform init -backend-config="bucket=reto-terraform-4bee-tfstate"
+terraform apply -var project_id=reto-terraform-4bee -var 'lab_operators=["user:tu-correo@rubro.ai"]'
+```
+
+La primera vez en un proyecto nuevo, crea antes el agente de Sensitive Data Protection:
+`gcloud beta services identity create --service=dlp.googleapis.com`. Para la validación completa de la red con VMs de prueba y VPN: `bash scripts/desplegar-lab.sh <billing_account> <project_id>`.
+
+### Pedir un sandbox
+
+1. Copia [`stages/5-sandboxes/teams/analitica.yaml`](stages/5-sandboxes/teams/analitica.yaml) con el nombre de tu equipo.
+2. Llena presupuesto, fecha de expiración, cuotas de GPU, modelos y datos que necesitas.
+3. Abre un PR. El CI valida las reglas y estima el costo.
+4. Tu líder aprueba y, al hacer merge, se crea el proyecto.
+
+## Límites conocidos
+
+- **Sin rol de organización:** carpetas, políticas de organización y el perímetro VPC-SC se validan con mocks, no en vivo.
+- **Sin GPU:** la prueba gratuita no incluye GPU; por eso se usa BigQuery ML para entrenar y modelos como servicio para inferencia.
+- **Proyectos:** una cuenta de facturación nueva admite pocos proyectos ligados.
+- **Pendiente:** etapa `4-ai-platform`, Model Armor, Vector Search (RAG) y GKE con GPU.
 
 ## Documentación
 
