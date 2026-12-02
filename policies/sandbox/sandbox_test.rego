@@ -67,6 +67,11 @@ test_rechaza_modelo_no_permitido if {
 	"La familia de modelos 'mistral' no está en la lista permitida." in deny with input as inp with time.now_ns as now
 }
 
+test_permite_modelo_abierto_deepseek if {
+	inp := object.union(valid, {"models": ["gemini", "deepseek"]})
+	count(deny) == 0 with input as inp with time.now_ns as now
+}
+
 test_rechaza_servicio_desconocido if {
 	inp := object.union(valid, {"allowed_services": ["compute-engine"]})
 	"Servicio no permitido: compute-engine." in deny with input as inp with time.now_ns as now

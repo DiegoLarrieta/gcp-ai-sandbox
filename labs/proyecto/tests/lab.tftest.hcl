@@ -1,4 +1,14 @@
 mock_provider "google" {
+  mock_data "google_bigquery_default_service_account" {
+    defaults = {
+      email = "bq-300000000001@bigquery-encryption.iam.gserviceaccount.com"
+    }
+  }
+  mock_data "google_project" {
+    defaults = {
+      number = "300000000001"
+    }
+  }
   mock_data "google_storage_project_service_account" {
     defaults = {
       email_address = "service-300000000001@gs-project-accounts.iam.gserviceaccount.com"
@@ -67,4 +77,37 @@ run "vpn_con_dos_tuneles" {
     condition     = length(module.hybrid[0].tunnels) == 2
     error_message = "HA VPN necesita dos túneles."
   }
+}
+
+run "lago_con_raw_cerrada" {
+  command = plan
+
+  variables {
+    lab_operators = ["user:diego@rubro.ai"]
+  }
+
+  assert {
+    condition     = module.data_lake.raw_bucket == "reto-terraform-abcd-raw" && module.data_lake.curated_bucket == "reto-terraform-abcd-curated"
+    error_message = "El lago debe tener las zonas raw y curated."
+  }
+
+  assert {
+    condition     = google_bigquery_dataset_iam_member.analitica_curated.role == "roles/bigquery.dataViewer"
+    error_message = "El equipo solo lee curated en BigQuery."
+  }
+
+  assert {
+    condition     = length(google_service_account_iam_member.analitica_impersonation) == 1
+    error_message = "Solo los operadores del lab pueden actuar como sa-analitica."
+  }
+}
+
+run "rechaza_operador_sin_tipo" {
+  command = plan
+
+  variables {
+    lab_operators = ["diego@rubro.ai"]
+  }
+
+  expect_failures = [var.lab_operators]
 }

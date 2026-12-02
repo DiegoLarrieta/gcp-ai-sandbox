@@ -11,13 +11,15 @@ locals {
   raw_bucket     = "${var.name_prefix}-raw"
   curated_bucket = "${var.name_prefix}-curated"
 
-  # Un permiso por (sandbox, miembro, prefijo).
+  # Un permiso por (sandbox, miembro, prefijo). La llave usa la posición del
+  # miembro y no su correo, para que funcione con cuentas que se crean en el
+  # mismo apply (su correo aún no se conoce al planear).
   curated_grants = {
     for g in flatten([
       for team, cfg in var.sandbox_access : [
-        for member in cfg.members : [
+        for i, member in cfg.members : [
           for prefix in cfg.prefixes : {
-            key    = "${team}/${member}/${prefix}"
+            key    = "${team}/${i}/${prefix}"
             team   = team
             member = member
             prefix = prefix

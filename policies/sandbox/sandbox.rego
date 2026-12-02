@@ -9,7 +9,7 @@ required_fields := {"team", "owner_group", "cost_center", "expires", "monthly_bu
 
 known_services := {"workbench", "vertex-training", "vertex-endpoints", "vector-search", "gke-gpu", "bigquery", "agents"}
 
-allowed_model_families := {"gemini", "gemma", "llama"}
+allowed_model_families := {"gemini", "gemma", "llama", "deepseek"}
 
 # Cuota máxima sin aprobación adicional. H100 y TPU siempre requieren solicitud.
 gpu_limits := {"nvidia-l4": 4, "nvidia-a100": 1}

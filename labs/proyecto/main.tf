@@ -16,6 +16,12 @@ locals {
     "secretmanager.googleapis.com",
     "servicenetworking.googleapis.com",
     "storage.googleapis.com",
+    # Prueba 3 y 4: lago de datos, anonimización e IA (datos.tf)
+    "bigquery.googleapis.com",
+    "dlp.googleapis.com",
+    "aiplatform.googleapis.com",
+    "iam.googleapis.com",
+    "iamcredentials.googleapis.com",
   ]
 
   subnets = {
@@ -67,7 +73,7 @@ resource "google_kms_key_ring" "lab" {
 }
 
 resource "google_kms_crypto_key" "key" {
-  for_each = toset(["storage", "compute"])
+  for_each = toset(["storage", "compute", "bigquery"])
 
   name            = each.value
   key_ring        = google_kms_key_ring.lab.id

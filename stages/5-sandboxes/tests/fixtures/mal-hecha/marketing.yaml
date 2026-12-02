@@ -1,0 +1,13 @@
+# Prueba 1: una solicitud mal hecha que las reglas deben rechazar ANTES de
+# desplegar nada. Pide demasiado presupuesto sin aprobación, una GPU H100,
+# la zona raw y un modelo fuera de la lista permitida, y le falta expires.
+team: marketing
+owner_group: gcp-ai-marketing@empresa.com
+cost_center: cc-3300
+monthly_budget_usd: 8000
+network_index: 2
+gpu_quota:
+  nvidia-h100: 1
+allowed_services: [workbench, vertex-endpoints]
+data_access: [raw/clientes]
+models: [gemini, mistral]
