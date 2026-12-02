@@ -191,6 +191,11 @@ run "red_privada_por_sandbox" {
   }
 
   assert {
+    condition     = google_compute_firewall.deny_ingress["analitica"].direction == "INGRESS" && google_compute_firewall.deny_ingress["analitica"].source_ranges == toset(["0.0.0.0/0"])
+    error_message = "Cada sandbox debe bloquear toda la entrada desde fuera."
+  }
+
+  assert {
     condition     = google_compute_subnetwork.sandbox["analitica"].private_ip_google_access
     error_message = "La subred debe usar Private Google Access."
   }

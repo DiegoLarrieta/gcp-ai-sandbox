@@ -142,6 +142,27 @@ resource "google_compute_network" "sandbox" {
   depends_on = [google_project_service.sandbox]
 }
 
+# Nada entra al sandbox desde fuera de su VPC. Es lo que Google aplica por
+# defecto, escrito explícito para que quede revisado y auditado.
+resource "google_compute_firewall" "deny_ingress" {
+  for_each = local.networks
+
+  project   = google_project.sandbox[each.key].project_id
+  name      = "fw-${each.key}-deny-ingress"
+  network   = google_compute_network.sandbox[each.key].id
+  direction = "INGRESS"
+  priority  = 65534
+
+  deny {
+    protocol = "all"
+  }
+  source_ranges = ["0.0.0.0/0"]
+
+  log_config {
+    metadata = "INCLUDE_ALL_METADATA"
+  }
+}
+
 resource "google_compute_subnetwork" "sandbox" {
   # checkov:skip=CKV_GCP_26:Los flow logs se activan en la red compartida de la etapa 3; el sandbox no tiene salida a Internet.
   for_each = local.networks
