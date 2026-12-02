@@ -17,6 +17,17 @@ locals {
     "roles/container.clusterAdmin",
     "roles/eventarc.eventReceiver",
   ]
+
+  # La misma cuenta compila la función. En organizaciones nuevas la cuenta
+  # por defecto de Compute ya no recibe permisos automáticos
+  # (iam.automaticIamGrantsForDefaultServiceAccounts), así que sin esto el
+  # build falla.
+  build_roles = [
+    "roles/cloudbuild.builds.builder",
+    "roles/logging.logWriter",
+    "roles/artifactregistry.writer",
+    "roles/storage.objectViewer",
+  ]
 }
 
 resource "google_pubsub_topic" "budget" {
@@ -33,7 +44,8 @@ resource "google_service_account" "guard" {
 }
 
 resource "google_project_iam_member" "guard" {
-  for_each = toset(local.guard_roles)
+  # checkov:skip=CKV_GCP_49:cloudbuild.builds.builder es solo para compilar la función de cost-guard dentro de su propio sandbox; es la alternativa a darle permisos a la cuenta por defecto de Compute.
+  for_each = toset(concat(local.guard_roles, local.build_roles))
 
   project = var.project_id
   role    = each.value
@@ -87,8 +99,9 @@ resource "google_cloudfunctions2_function" "guard" {
   labels      = var.labels
 
   build_config {
-    runtime     = "python312"
-    entry_point = "apagar"
+    runtime         = "python312"
+    entry_point     = "apagar"
+    service_account = google_service_account.guard.id
 
     source {
       storage_source {

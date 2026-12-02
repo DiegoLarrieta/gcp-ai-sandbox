@@ -22,3 +22,12 @@ terraform {
 provider "google" {
   region = var.region
 }
+
+# La API de presupuestos cobra la cuota a un proyecto. Con credenciales de
+# usuario (ADC) hay que decir cuál; con la cuenta del pipeline no hace falta.
+provider "google" {
+  alias                 = "billing"
+  region                = var.region
+  billing_project       = var.quota_project
+  user_project_override = var.quota_project != null
+}
